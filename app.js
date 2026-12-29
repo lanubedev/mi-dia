@@ -33,6 +33,7 @@ function tocaSinFestivos(t,d){
   if(d<t.desde)return false;
   if(t.tipo==='dias')return t.dias.includes(diaSemana(d));
   if(t.tipo==='quincena')return entre(t.desde,d)%14===0;
+  if(t.tipo==='anio')return d.slice(5)===(t.desde.slice(5)==='02-29'&&new Date(+d.slice(0,4),1,29).getMonth()!==1?'02-28':t.desde.slice(5));
   const f=fecha(d);return f.getDate()===Math.min(t.diaMes,new Date(f.getFullYear(),f.getMonth()+1,0).getDate());
 }
 /* Horario de trabajo: vive dentro de su lista (lista.jornada). Solo afecta a las tareas fijas de esa lista. */
@@ -61,12 +62,19 @@ function toca(t,d){
 const lista_=(x,t,d)=>unica(t)?Object.keys(x.hechas).length>0:!!x.hechas[d];
 const hecha=(t,d)=>lista_(t,t,d);
 const vivas=()=>datos.tareas.filter(t=>!t.borrada);
-// Las de una sola vez no se pierden: siguen saliendo hoy hasta hacerlas.
-const atrasada=(t,d)=>t.tipo==='una'&&t.desde<d&&d===hoy()&&(!hecha(t,d)||!!t.hechas[d]);
+// Las de una sola vez y las anuales no se pierden: siguen saliendo hoy hasta hacerlas. Devuelve desde qué día.
+function vencida(t,d){
+  if(d!==hoy())return'';
+  if(t.tipo==='una')return t.desde<d&&(!hecha(t,d)||t.hechas[d])?t.desde:'';
+  if(t.tipo!=='anio'||toca(t,d))return'';
+  for(let i=1,x=sumar(d,-1);i<330&&x>=sumar(t.desde,-14);i++,x=sumar(x,-1))if(toca(t,x))return t.hechas[d]||!Object.keys(t.hechas).some(k=>k>=x)?x:'';
+  return'';
+}
+const atrasada=(t,d)=>!!vencida(t,d);
 // Lo hecho se tacha sin moverse de su sitio.
 const orden=(a,b)=>(a.ini||'99').localeCompare(b.ini||'99')||b.prioridad-a.prioridad;
 const delDia=(d,ts=vivas())=>ts.filter(t=>toca(t,d)||atrasada(t,d)).sort(orden);
-function proxima(t){if(t.tipo==='nada')return'';if(t.tipo==='una')return t.desde;for(let i=0,d=hoy();i<430;i++,d=sumar(d,1))if(toca(t,d))return d;return t.desde}
+function proxima(t){if(t.tipo==='nada')return'';if(t.tipo==='una')return t.desde;if(vencida(t,hoy()))return hoy();for(let i=0,d=hoy();i<430;i++,d=sumar(d,1))if(toca(t,d))return d;return t.desde}
 const deLista=id=>datos.listas.find(l=>l.id===id);
 const colorDe=t=>{const c=deLista(t.lista)?.color;return/^#[0-9a-f]{6}$/i.test(c)?c:''};
 const conEmoji=t=>[deLista(t.lista)?.emoji&&h('span',{class:'emol'},deLista(t.lista).emoji+' '),t.titulo];
@@ -80,6 +88,12 @@ function entender(txt){
   quitar(/\s(?:todos los d[ií]as|cada d[ií]a)(?=[\s,.])/i,()=>{r.tipo='dias';r.dias=[1,2,3,4,5,6,7]});
   const D='lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?',num=x=>['lu','ma','mi','ju','vi','s','d'].findIndex(p=>x.toLowerCase().startsWith(p))+1;
   if(!r.tipo)quitar(new RegExp(`\\s(?:cada|todos los|los) ((?:${D})(?:(?:,| y|, y) (?:${D}))*)(?=[\\s,.])`,'i'),m=>{r.tipo='dias';r.dias=[...new Set(m[1].match(new RegExp(D,'gi')).map(num))].sort()});
+  // "el 1 de diciembre", "cada 1 de diciembre", "el 3 de mayo cada año"
+  const M=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  if(!r.tipo)quitar(new RegExp(`\\s(el|cada) (?:d[ií]a )?(\\d{1,2}) de (${M.join('|')})(?: de (\\d{4}))?(?=[\\s,.])`,'i'),m=>{
+    const de=a=>`${a}-${dos(M.indexOf(m[3].toLowerCase())+1)}-${dos(+m[2])}`,vale=x=>iso(fecha(x))===x;let a=m[4]?+m[4]:+hoy().slice(0,4);
+    if(!m[4]&&de(a)<hoy())a++;if(!vale(de(a)))return false;r.tipo=/cada/i.test(m[1])?'anio':'una';r.desde=de(a)});
+  if(!r.tipo||r.tipo==='una')quitar(/\s(?:cada año|todos los años)(?=[\s,.])/i,()=>{r.tipo='anio';r.desde??=hoy()});
   if(!r.tipo)quitar(/\spasado mañana(?=[\s,.])/i,()=>{r.tipo='una';r.desde=sumar(hoy(),2)});
   if(!r.tipo)quitar(/(?<!\sla|\scada|\suna)\smañana(?=[\s,.])/i,()=>{r.tipo='una';r.desde=sumar(hoy(),1)});
   if(!r.tipo)quitar(/\shoy(?=[\s,.])/i,()=>{r.tipo='una';r.desde=hoy()});
@@ -144,13 +158,13 @@ function pintarMenu(){
 }
 function cuandoTxt(t,d,conDia){
   if(!d)return'';
-  if(t.tipo==='una'&&t.desde<hoy()&&!hecha(t,d))return bonita(t.desde,{day:'numeric',month:'short'});
+  const v=!hecha(t,d)&&vencida(t,hoy());if(v&&(d===hoy()||t.tipo==='una'))return bonita(v,{day:'numeric',month:'short'});
   if(conDia&&d>sumar(hoy(),1))return d<=sumar(hoy(),6)?bonita(d,{weekday:'short'})+(t.ini?' '+t.ini:''):bonita(d,{day:'numeric',month:'short'});
   return t.ini;
 }
 function fila(t,d,{conDia=false,mon=false}={}){
   const si=hecha(t,d),n=t.subs.length,k=t.subs.filter(s=>lista_(s,t,d)).length,l=deLista(t.lista);
-  const tarde=t.tipo==='una'&&t.desde<hoy()&&!si;
+  const tarde=!si&&(d===hoy()||t.tipo==='una')&&!!vencida(t,hoy());
   const ad=d&&!tocaSinFestivos(t,d)&&adelantada(t,d),pasa=ad&&`Adelantada por festivo: ${ad}`;
   const resumen=mon?[pasa,t.nota,n&&t.subs.map(s=>(lista_(s,t,d)?'✓ ':'')+s.txt).join(' · ')].filter(Boolean).join('\n'):[l&&vista()!=='lista-'+l.id&&`${l.emoji} ${l.nombre}`,pasa,n&&`${k} de ${n}`,t.nota.split('\n')[0]].filter(Boolean).join(' · ');
   const dentro=[h('span',{},h('span',{class:'tit'},mon?conEmoji(t):t.titulo),resumen&&!(mon&&si)&&h('span',{class:'sub'},resumen)),h('span',{class:'cuando'+(tarde?' tarde':'')},mon&&t.tipo==='nada'?'Sin fecha':(tarde&&mon?'Desde el ':'')+cuandoTxt(t,d,conDia))];
@@ -161,7 +175,7 @@ function fila(t,d,{conDia=false,mon=false}={}){
 function grupos(v){
   const h0=hoy(),par=d=>delDia(d).map(t=>[t,d]);
   if(!busca){
-    if(v==='hoy'){const x=par(h0);return[['Atrasadas',x.filter(([t])=>t.desde<h0&&t.tipo==='una')],['Hoy',x.filter(([t])=>!(t.desde<h0&&t.tipo==='una'))]]}
+    if(v==='hoy'){const x=par(h0);return[['Atrasadas',x.filter(([t])=>vencida(t,h0))],['Hoy',x.filter(([t])=>!vencida(t,h0))]]}
     if(v==='manana')return[['Mañana',par(sumar(h0,1))]];
     if(v==='siete')return Array.from({length:7},(_,i)=>{const d=sumar(h0,i);return[i===0?'Hoy':i===1?'Mañana':bonita(d,{weekday:'long',day:'numeric'}),par(d)]});
   }
@@ -169,7 +183,7 @@ function grupos(v){
   const ts=vivas().filter(t=>q?[t.titulo,t.nota,...t.subs.map(s=>s.txt)].join(' ').toLowerCase().includes(q):t.lista===id);
   const g={Atrasadas:[],Hoy:[],Mañana:[],'Próximos 7 días':[],'Más adelante':[],'Sin fecha':[],Terminadas:[]};
   for(const t of ts){const d=proxima(t),n=d&&entre(h0,d);
-    g[unica(t)&&hecha(t,d)&&!t.hechas[h0]?'Terminadas':!d?'Sin fecha':n<0?'Atrasadas':n===0?'Hoy':n===1?'Mañana':n<7?'Próximos 7 días':'Más adelante'].push([t,n<0?h0:d])}
+    g[unica(t)&&hecha(t,d)&&!t.hechas[h0]?'Terminadas':!d?'Sin fecha':n<0||vencida(t,h0)?'Atrasadas':n===0?'Hoy':n===1?'Mañana':n<7?'Próximos 7 días':'Más adelante'].push([t,n<0?h0:d])}
   for(const x of Object.values(g))x.sort((a,b)=>(a[1]||'').localeCompare(b[1]||'')||orden(a[0],b[0]));
   return Object.entries(g);
 }
@@ -255,10 +269,10 @@ function pintarFicha(){
       h('button',{class:'marca',role:'checkbox','aria-checked':String(lista_(s,t,d)),'aria-label':s.txt,onclick:()=>{cambiarHecha(s,t,d);refrescar();pintarFicha()}},h('span',{class:'caja','aria-hidden':'true'},'✓')),
       h('input',{'aria-label':'Subtarea',value:s.txt,onchange:e=>{const x=e.target.value.trim();if(x)s.txt=x;else t.subs=t.subs.filter(y=>y!==s);refrescar();pintarFicha()}}),
       h('button',{class:'cuad','aria-label':'Quitar '+s.txt,onclick:()=>{t.subs=t.subs.filter(y=>y!==s);refrescar();pintarFicha()}},icono('cerrar'))))),nuevaSub),
-    campo('fTipo','Se repite',h('select',{id:'fTipo',onchange:cambiaTipo},opciones([['nada','Sin fecha'],['una','Solo una vez'],['dias','Cada semana, los días que elija'],['quincena','Cada 2 semanas'],['mes','Cada mes']],t.tipo))),
+    campo('fTipo','Se repite',h('select',{id:'fTipo',onchange:cambiaTipo},opciones([['nada','Sin fecha'],['una','Solo una vez'],['dias','Cada semana'],['quincena','Cada 2 semanas'],['mes','Cada mes'],['anio','Cada año']],t.tipo))),
     t.tipo==='dias'&&h('fieldset',{class:'campo'},h('legend',{},'Qué días'),h('div',{class:'dias'},['L','M','X','J','V','S','D'].map((l,i)=>h('button',{type:'button','aria-label':DIAS[i],'aria-pressed':String(t.dias.includes(i+1)),onclick:e=>{
       const q=t.dias.includes(i+1);if(q&&t.dias.length===1)return;t.dias=q?t.dias.filter(x=>x!==i+1):[...t.dias,i+1].sort();e.currentTarget.setAttribute('aria-pressed',String(!q));refrescar()}},l)))),
-    ['una','quincena'].includes(t.tipo)&&campo('fDesde',t.tipo==='una'?'Qué día':'Primer día',h('input',{id:'fDesde',type:'date',value:t.desde,onchange:e=>{if(!e.target.value)return e.target.value=t.desde;t.desde=e.target.value;sel.d=proxima(t);refrescar();pintarFicha()}})),
+    ['una','quincena','anio'].includes(t.tipo)&&campo('fDesde',t.tipo==='una'?'Qué día':t.tipo==='anio'?'Primera vez (después, el mismo día cada año)':'Primer día',h('input',{id:'fDesde',type:'date',value:t.desde,onchange:e=>{if(!e.target.value)return e.target.value=t.desde;t.desde=e.target.value;sel.d=proxima(t);refrescar();pintarFicha()}})),
     t.tipo==='mes'&&campo('fMes','Qué día del mes (si no existe, el último)',h('input',{id:'fMes',type:'number',min:1,max:31,value:t.diaMes,onchange:e=>{t.diaMes=Math.min(31,Math.max(1,Math.round(+e.target.value)||1));sel.d=proxima(t);refrescar();pintarFicha()}})),
     t.tipo!=='nada'&&h('div',{class:'dos'},
       campo('fIni','Empieza',h('input',{id:'fIni',type:'time',value:t.ini,onchange:e=>{t.ini=e.target.value;if(!t.ini)t.fin='';else if(!t.fin||t.fin<=t.ini)t.fin=masHora(t.ini);$('#fFin').value=t.fin;fallo.hidden=true;refrescar()}})),
