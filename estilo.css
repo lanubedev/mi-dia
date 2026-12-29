@@ -164,3 +164,9 @@ dialog h2{margin:0 0 14px;font-size:20px}
 .conectar .boton{width:100%;margin-bottom:14px}
 .conectar .boton:disabled{opacity:.6}
 .conectar .fallo{margin:0 0 12px}
+/* Color de la lista, para distinguir trabajo, personal y proyectos */
+.fila,.luego li{position:relative}
+.fila::before,.luego li::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:4px;border-radius:2px;background:var(--c,transparent)}
+.monitor .fila::before,.luego li::before{width:.22em;top:.4em;bottom:.4em}
+.monitor .fila,.luego li{padding-left:.8em}
+.emol{display:inline-block;text-decoration:none;margin-right:.25em}

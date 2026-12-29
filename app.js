@@ -45,6 +45,8 @@ const orden=(a,b)=>(a.ini||'99').localeCompare(b.ini||'99')||b.prioridad-a.prior
 const delDia=(d,ts=vivas())=>ts.filter(t=>toca(t,d)||atrasada(t,d)).sort(orden);
 function proxima(t){if(t.tipo==='nada')return'';if(t.tipo==='una')return t.desde;for(let i=0,d=hoy();i<430;i++,d=sumar(d,1))if(toca(t,d))return d;return t.desde}
 const deLista=id=>datos.listas.find(l=>l.id===id);
+const colorDe=t=>{const c=deLista(t.lista)?.color;return/^#[0-9a-f]{6}$/i.test(c)?c:''};
+const conEmoji=t=>[deLista(t.lista)?.emoji&&h('span',{class:'emol'},deLista(t.lista).emoji+' '),t.titulo];
 function cambiarHecha(x,t,d){
   if(lista_(x,t,d))unica(t)?x.hechas={}:delete x.hechas[d];else x.hechas[unica(t)?hoy():d]=true;
 }
@@ -126,8 +128,8 @@ function fila(t,d,{conDia=false,mon=false}={}){
   const si=hecha(t,d),n=t.subs.length,k=t.subs.filter(s=>lista_(s,t,d)).length,l=deLista(t.lista);
   const tarde=t.tipo==='una'&&t.desde<hoy()&&!si;
   const resumen=mon?[t.nota,n&&t.subs.map(s=>(lista_(s,t,d)?'✓ ':'')+s.txt).join(' · ')].filter(Boolean).join('\n'):[l&&vista()!=='lista-'+l.id&&`${l.emoji} ${l.nombre}`,n&&`${k} de ${n}`,t.nota.split('\n')[0]].filter(Boolean).join(' · ');
-  const dentro=[h('span',{},h('span',{class:'tit'},t.titulo),resumen&&!(mon&&si)&&h('span',{class:'sub'},resumen)),h('span',{class:'cuando'+(tarde?' tarde':'')},mon&&t.tipo==='nada'?'Sin fecha':(tarde&&mon?'Desde el ':'')+cuandoTxt(t,d,conDia))];
-  return h('li',{class:`fila p${t.prioridad}${si?' hecha':''}${!mon&&sel&&sel.id===t.id&&(!sel.d||sel.d===d)?' sel':''}`},
+  const dentro=[h('span',{},h('span',{class:'tit'},mon?conEmoji(t):t.titulo),resumen&&!(mon&&si)&&h('span',{class:'sub'},resumen)),h('span',{class:'cuando'+(tarde?' tarde':'')},mon&&t.tipo==='nada'?'Sin fecha':(tarde&&mon?'Desde el ':'')+cuandoTxt(t,d,conDia))];
+  return h('li',{class:`fila p${t.prioridad}${si?' hecha':''}${!mon&&sel&&sel.id===t.id&&(!sel.d||sel.d===d)?' sel':''}`,style:colorDe(t)&&`--c:${colorDe(t)}`},
     h('button',{class:'marca',role:'checkbox','aria-checked':String(si),'aria-label':t.titulo,'data-marca':t.id+d,onclick:()=>{cambiarHecha(t,t,d);guardar();if(mon)pintar();else{refrescar();pintarFicha()}raiz.querySelector(`[data-marca="${t.id+d}"]`)?.focus()}},h('span',{class:'caja','aria-hidden':'true'},'✓')),
     mon?h('div',{class:'abre'},dentro):h('button',{class:'abre',onclick:()=>abrir(t.id,d)},dentro));
 }
@@ -187,7 +189,7 @@ function repartir(ts){ // las que coinciden se ponen una al lado de otra
 }
 function calendario(c){
   const n=movil()?3:7,h0=hoy(),ini=n===7?sumar(h0,1-diaSemana(h0)+calMueve*7):sumar(h0,calMueve*3),ds=Array.from({length:n},(_,i)=>sumar(ini,i));
-  const pieza=(t,d,est,cl='')=>h('button',{class:`pieza ${cl}${hecha(t,d)?' hecha':''}${sel&&sel.id===t.id&&sel.d===d?' sel':''}`,style:`--c:${/^#[0-9a-f]{6}$/i.test(deLista(t.lista)?.color)?deLista(t.lista).color:'#8a93a6'};${est}`,title:t.titulo,onclick:e=>{e.stopPropagation();abrir(t.id,d)}},h('span',{},t.titulo));
+  const pieza=(t,d,est,cl='')=>h('button',{class:`pieza ${cl}${hecha(t,d)?' hecha':''}${sel&&sel.id===t.id&&sel.d===d?' sel':''}`,style:`--c:${colorDe(t)||'#8a93a6'};${est}`,title:t.titulo,onclick:e=>{e.stopPropagation();abrir(t.id,d)}},h('span',{},t.titulo));
   const mover=k=>()=>{calMueve=k?calMueve+k:0;pintarCentro()};
   const m1=bonita(ds[0],{month:'long',year:'numeric'}),m2=bonita(ds[n-1],{month:'long',year:'numeric'});
   const rej=h('div',{class:'rejilla',style:`--n:${n}`},
@@ -256,7 +258,7 @@ function monitor(d){
   const panel=(cl,tit,der,cont)=>h('section',{class:'panel '+cl},h('div',{class:'cabp'},h('h2',{},tit),h('span',{},der)),cont);
   return h('main',{class:'monitor'},h('header',{},h('h1',{},bonita(d)),h('span',{id:'estadoMon'},estado==='bien'?'':estadoTxt()),h('div',{class:'reloj',id:'reloj'},hora())),
     panel('dehoy','Hoy',!ts.length?'':n===0?'Todo hecho':n===1?'Queda 1 tarea':`Quedan ${n} tareas`,ts.length?h('ul',{},ts.map(t=>fila(t,d,{mon:true}))):h('p',{class:'nada'},'Hoy no toca nada. Día libre.')),
-    panel('luego','Mañana',bonita(m,{weekday:'long',day:'numeric'}),tm.length?h('ul',{},tm.map(t=>h('li',{},h('span',{},t.titulo),h('span',{class:'cuando'},t.ini)))):h('p',{class:'nada'},'Nada apuntado.')),
+    panel('luego','Mañana',bonita(m,{weekday:'long',day:'numeric'}),tm.length?h('ul',{},tm.map(t=>h('li',{style:colorDe(t)&&`--c:${colorDe(t)}`},h('span',{},conEmoji(t)),h('span',{class:'cuando'},t.ini)))):h('p',{class:'nada'},'Nada apuntado.')),
     panel('pend','Pendiente',np?String(np):'',pend.length?h('ul',{},pend.map(t=>fila(t,d,{mon:true}))):h('p',{class:'nada'},'Nada pendiente.')),
     h('div',{class:'controles'},document.documentElement.requestFullscreen&&h('button',{onclick:()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()},'Pantalla completa'),h('button',{onclick:()=>ir('hoy')},'Salir')));
 }
