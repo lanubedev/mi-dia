@@ -170,3 +170,12 @@ dialog h2{margin:0 0 14px;font-size:20px}
 .monitor .fila::before,.luego li::before{width:.22em;top:.4em;bottom:.4em}
 .monitor .fila,.luego li{padding-left:.8em}
 .emol{display:inline-block;text-decoration:none;margin-right:.25em}
+/* Horario de trabajo */
+.jornada{position:absolute;left:0;right:0;background:color-mix(in srgb,var(--c) 13%,transparent);pointer-events:none}
+.libre{margin:0 0 3px;font-size:12px;text-align:center;color:var(--aviso);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog{max-height:calc(100dvh - 24px);overflow-y:auto}
+dialog h3{font-size:16px;margin:10px 0 2px}
+dialog .campo input,dialog .campo select{font-size:16px}
+.libres li{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--linea)}
+.libres small{display:block;color:var(--suave)}
+.libres{margin-bottom:12px}

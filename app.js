@@ -27,13 +27,36 @@ const tarea=(titulo,tipo,mas={})=>({id:nuevoId(),titulo,nota:'',lista:'',priorid
 
 /* ---------- Reglas ---------- */
 const unica=t=>t.tipo==='una'||t.tipo==='nada';
-function toca(t,d){
+function tocaSinFestivos(t,d){
   if(t.tipo==='nada')return false;
   if(t.tipo==='una')return d===t.desde;
   if(d<t.desde)return false;
   if(t.tipo==='dias')return t.dias.includes(diaSemana(d));
   if(t.tipo==='quincena')return entre(t.desde,d)%14===0;
   const f=fecha(d);return f.getDate()===Math.min(t.diaMes,new Date(f.getFullYear(),f.getMonth()+1,0).getDate());
+}
+/* Horario de trabajo: vive dentro de su lista (lista.jornada). Solo afecta a las tareas fijas de esa lista. */
+const deTrabajo=()=>datos.listas.find(l=>l.jornada);
+const cacheF={};
+function nacionales(a){ // festivos de toda España; el Viernes Santo depende de la Pascua
+  if(cacheF[a])return cacheF[a];
+  const x=a%19,b=Math.floor(a/100),c=a%100,e=(19*x+b-Math.floor(b/4)-Math.floor((b-Math.floor((b+8)/25)+1)/3)+15)%30,f=(32+2*(b%4)+2*Math.floor(c/4)-e-c%4)%7,g=e+f-7*Math.floor((x+11*e+22*f)/451)+114;
+  const pascua=`${a}-${dos(Math.floor(g/31))}-${dos(g%31+1)}`;
+  return cacheF[a]={[a+'-01-01']:'Año Nuevo',[a+'-01-06']:'Reyes',[sumar(pascua,-2)]:'Viernes Santo',[a+'-05-01']:'Día del Trabajo',[a+'-08-15']:'La Asunción',[a+'-10-12']:'Fiesta Nacional',[a+'-11-01']:'Todos los Santos',[a+'-12-06']:'La Constitución',[a+'-12-08']:'La Inmaculada',[a+'-12-25']:'Navidad'};
+}
+const libre=(j,d,tipo)=>j.libres.find(x=>x.tipo===tipo&&x.desde<=d&&d<=x.hasta);
+const vacaciones=(j,d)=>!!libre(j,d,'vacaciones');
+const festivo=(j,d)=>nacionales(+d.slice(0,4))[d]||libre(j,d,'festivo')?.nombre||'';
+const laborable=(j,d)=>diaSemana(d)<6&&!festivo(j,d);
+// Si una tarea fija de trabajo cae en festivo, pasa al último día laborable de antes. En vacaciones no sale.
+function adelantada(t,d){
+  const j=!unica(t)&&deLista(t.lista)?.jornada;if(!j||!laborable(j,d)||vacaciones(j,d))return'';
+  for(let x=sumar(d,1),i=0;i<14&&!laborable(j,x);i++,x=sumar(x,1))if(festivo(j,x)&&!vacaciones(j,x)&&tocaSinFestivos(t,x))return festivo(j,x);
+  return'';
+}
+function toca(t,d){
+  const j=!unica(t)&&deLista(t.lista)?.jornada;if(!j)return tocaSinFestivos(t,d);
+  return!vacaciones(j,d)&&!festivo(j,d)&&(tocaSinFestivos(t,d)||!!adelantada(t,d));
 }
 const lista_=(x,t,d)=>unica(t)?Object.keys(x.hechas).length>0:!!x.hechas[d];
 const hecha=(t,d)=>lista_(t,t,d);
@@ -78,7 +101,7 @@ function h(etq,props={},...hijos){
 }
 const limpios=xs=>xs.flat(3).filter(x=>x!=null&&x!==false&&x!=='');
 const poner=(e,...hijos)=>e.replaceChildren(...limpios(hijos));
-const TRAZOS={hoy:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 13v4',manana:'M4 18h16M7 18a5 5 0 0 1 10 0M12 5v4M5 9l2 2M19 9l-2 2',siete:'M4 6h16v14H4zM4 10h16M9 10v10M15 10v10',bandeja:'M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5',calendario:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 17h3',hechas:'M4 4h16v16H4zM8 12l3 3 5-6',papelera:'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13',monitor:'M3 5h18v12H3zM9 21h6M12 17v4',menu:'M4 7h16M4 12h16M4 17h16',mas:'M12 5v14M5 12h14',cerrar:'M6 6l12 12M18 6L6 18',flecha:'M6 9l6 6 6-6',editar:'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',luna:'M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z'};
+const TRAZOS={hoy:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M12 13v4',manana:'M4 18h16M7 18a5 5 0 0 1 10 0M12 5v4M5 9l2 2M19 9l-2 2',siete:'M4 6h16v14H4zM4 10h16M9 10v10M15 10v10',bandeja:'M4 13l3-8h10l3 8v6H4zM4 13h5l1 3h4l1-3h5',calendario:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3M13 17h3',hechas:'M4 4h16v16H4zM8 12l3 3 5-6',papelera:'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13',monitor:'M3 5h18v12H3zM9 21h6M12 17v4',menu:'M4 7h16M4 12h16M4 17h16',mas:'M12 5v14M5 12h14',cerrar:'M6 6l12 12M18 6L6 18',flecha:'M6 9l6 6 6-6',editar:'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',reloj:'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 8v4l3 2',luna:'M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z'};
 function icono(n){const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS('http://www.w3.org/2000/svg','path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',TRAZOS[n]);s.append(p);return s}
 const raiz=document.getElementById('raiz'),dialogo=document.getElementById('dialogo'),aviso=document.getElementById('deshacer');
 const NOMBRES={hoy:'Hoy',manana:'Mañana',siete:'Próximos 7 días',bandeja:'Bandeja',hechas:'Hechas',papelera:'Papelera',calendario:'Calendario',monitor:'Monitor'};
@@ -114,6 +137,7 @@ function pintarMenu(){
     h('div',{class:'sep'}),h('div',{class:'cabl'},h('h2',{},'Listas'),h('button',{class:'cuad','aria-label':'Crear lista',onclick:()=>editarLista()},icono('mas'))),
     datos.listas.map(l=>fila('lista-'+l.id,h('span',{class:'emo','aria-hidden':'true'},l.emoji||'•'),l.nombre,cuantas(l.id))),
     h('div',{class:'sep'}),fila('hechas',icono('hechas'),'Hechas'),fila('papelera',icono('papelera'),'Papelera'),fila('monitor',icono('monitor'),'Monitor'),
+    h('button',{class:'ir',onclick:editarJornada},icono('reloj'),h('span',{},'Horario de trabajo')),
     h('button',{class:'ir',onclick:()=>{ponerTema(document.documentElement.dataset.tema==='oscuro'?'claro':'oscuro');pintarMenu()}},icono('luna'),h('span',{},document.documentElement.dataset.tema==='oscuro'?'Modo claro':'Modo oscuro')),
     h('div',{class:'prueba'},h('p',{id:'estado'},estadoTxt()),h('button',{class:'enlace',onclick:desconectar},'Desconectar este dispositivo')));
   m.scrollTop=y;
@@ -127,7 +151,8 @@ function cuandoTxt(t,d,conDia){
 function fila(t,d,{conDia=false,mon=false}={}){
   const si=hecha(t,d),n=t.subs.length,k=t.subs.filter(s=>lista_(s,t,d)).length,l=deLista(t.lista);
   const tarde=t.tipo==='una'&&t.desde<hoy()&&!si;
-  const resumen=mon?[t.nota,n&&t.subs.map(s=>(lista_(s,t,d)?'✓ ':'')+s.txt).join(' · ')].filter(Boolean).join('\n'):[l&&vista()!=='lista-'+l.id&&`${l.emoji} ${l.nombre}`,n&&`${k} de ${n}`,t.nota.split('\n')[0]].filter(Boolean).join(' · ');
+  const ad=d&&!tocaSinFestivos(t,d)&&adelantada(t,d),pasa=ad&&`Adelantada por festivo: ${ad}`;
+  const resumen=mon?[pasa,t.nota,n&&t.subs.map(s=>(lista_(s,t,d)?'✓ ':'')+s.txt).join(' · ')].filter(Boolean).join('\n'):[l&&vista()!=='lista-'+l.id&&`${l.emoji} ${l.nombre}`,pasa,n&&`${k} de ${n}`,t.nota.split('\n')[0]].filter(Boolean).join(' · ');
   const dentro=[h('span',{},h('span',{class:'tit'},mon?conEmoji(t):t.titulo),resumen&&!(mon&&si)&&h('span',{class:'sub'},resumen)),h('span',{class:'cuando'+(tarde?' tarde':'')},mon&&t.tipo==='nada'?'Sin fecha':(tarde&&mon?'Desde el ':'')+cuandoTxt(t,d,conDia))];
   return h('li',{class:`fila p${t.prioridad}${si?' hecha':''}${!mon&&sel&&sel.id===t.id&&(!sel.d||sel.d===d)?' sel':''}`,style:colorDe(t)&&`--c:${colorDe(t)}`},
     h('button',{class:'marca',role:'checkbox','aria-checked':String(si),'aria-label':t.titulo,'data-marca':t.id+d,onclick:()=>{cambiarHecha(t,t,d);guardar();if(mon)pintar();else{refrescar();pintarFicha()}raiz.querySelector(`[data-marca="${t.id+d}"]`)?.focus()}},h('span',{class:'caja','aria-hidden':'true'},'✓')),
@@ -190,13 +215,16 @@ function repartir(ts){ // las que coinciden se ponen una al lado de otra
 function calendario(c){
   const n=movil()?3:7,h0=hoy(),ini=n===7?sumar(h0,1-diaSemana(h0)+calMueve*7):sumar(h0,calMueve*3),ds=Array.from({length:n},(_,i)=>sumar(ini,i));
   const pieza=(t,d,est,cl='')=>h('button',{class:`pieza ${cl}${hecha(t,d)?' hecha':''}${sel&&sel.id===t.id&&sel.d===d?' sel':''}`,style:`--c:${colorDe(t)||'#8a93a6'};${est}`,title:t.titulo,onclick:e=>{e.stopPropagation();abrir(t.id,d)}},h('span',{},t.titulo));
+  const lt=deTrabajo(),j=lt?.jornada;
+  const nombreLibre=d=>!j?'':vacaciones(j,d)?'Vacaciones':festivo(j,d);
+  const franjas=d=>!j||!laborable(j,d)||vacaciones(j,d)?[]:(j.desIni&&j.desFin?[[j.ini,j.desIni],[j.desFin,j.fin]]:[[j.ini,j.fin]]).map(([a,b])=>h('div',{class:'jornada',style:`--c:${colorDe({lista:lt.id})||'#8a93a6'};top:${min(a)*.8}px;height:${(min(b)-min(a))*.8}px`}));
   const mover=k=>()=>{calMueve=k?calMueve+k:0;pintarCentro()};
   const m1=bonita(ds[0],{month:'long',year:'numeric'}),m2=bonita(ds[n-1],{month:'long',year:'numeric'});
   const rej=h('div',{class:'rejilla',style:`--n:${n}`},
-    h('div',{class:'cabecera'},h('div',{},'Sin hora'),ds.map(d=>h('div',{class:d===h0?'hoy':''},h('h2',{},bonita(d,{weekday:'short',day:'numeric'})),h('div',{class:'sinhora'},delDia(d).filter(t=>!t.ini).map(t=>pieza(t,d,'')))))),
+    h('div',{class:'cabecera'},h('div',{},'Sin hora'),ds.map(d=>h('div',{class:d===h0?'hoy':''},h('h2',{},bonita(d,{weekday:'short',day:'numeric'})),nombreLibre(d)&&h('p',{class:'libre',title:nombreLibre(d)},nombreLibre(d)),h('div',{class:'sinhora'},delDia(d).filter(t=>!t.ini).map(t=>pieza(t,d,'')))))),
     h('div',{class:'horas'},h('div',{class:'regla'},Array.from({length:23},(_,i)=>h('span',{style:`top:${(i+1)*48}px`},dos(i+1)))),
       ds.map(d=>{const ahora=new Date();return h('div',{class:'col','data-dia':d,onclick:e=>{const m=Math.min(1380,Math.floor((e.clientY-e.currentTarget.getBoundingClientRect().top)/24)*30);crear({tipo:'una',desde:d,ini:deMin(m),fin:masHora(deMin(m))})}},
-        d===h0&&h('div',{class:'ahora',style:`top:${(ahora.getHours()*60+ahora.getMinutes())*.8}px`}),
+        franjas(d),d===h0&&h('div',{class:'ahora',style:`top:${(ahora.getHours()*60+ahora.getMinutes())*.8}px`}),
         repartir(delDia(d)).map(x=>{const p=pieza(x.t,d,`top:${x.a*.8}px;height:${(x.b-x.a)*.8}px;left:${x.c/x.n*100}%;width:${100/x.n}%`);if(x.b-x.a>=45)p.append(h('small',{},x.t.ini+(x.t.fin?'–'+x.t.fin:'')));return p}))})));
   rej.addEventListener('scroll',()=>calScroll=rej.scrollTop);
   poner(c,alarma(),h('div',{class:'barra'},h('h1',{},m1===m2?m1:`${bonita(ds[0],{month:'short'})} – ${bonita(ds[n-1],{month:'short',year:'numeric'})}`),h('button',{'aria-label':'Anterior',onclick:mover(-1)},'←'),h('button',{onclick:mover(0)},'Hoy'),h('button',{'aria-label':'Siguiente',onclick:mover(1)},'→')),rej);
@@ -250,6 +278,34 @@ function editarLista(l){
     h('div',{class:'pie'},l&&h('button',{type:'button',class:'borrar',onclick:()=>{const ids=datos.tareas.filter(t=>t.lista===l.id).map(t=>t.id);datos.listas=datos.listas.filter(x=>x.id!==l.id);datos.tareas.forEach(t=>{if(ids.includes(t.id))t.lista=''});guardar();dialogo.close();ir('bandeja');pintar();ofrecer('Lista borrada. Sus tareas están en la Bandeja',()=>{datos.listas.push(l);datos.tareas.forEach(t=>{if(ids.includes(t.id))t.lista=l.id})})}},'Borrar lista'),
       h('span',{style:'flex:1'}),h('button',{type:'button',style:'min-height:44px',onclick:()=>dialogo.close()},'Cancelar'),h('button',{class:'boton'},'Guardar'))));
   dialogo.showModal();nom.focus();
+}
+function editarJornada(){
+  const l0=deTrabajo(),j0=l0?.jornada||{ini:'08:00',fin:'17:30',desIni:'14:00',desFin:'15:00',libres:[]};
+  if(!datos.listas.length)return ofrecer('Crea antes una lista para el trabajo',()=>{});
+  let libres=structuredClone(j0.libres);
+  const campo=(id,txt,c)=>h('div',{class:'campo'},h('label',{for:id},txt),c),t=(id,v)=>h('input',{id,type:'time',value:v});
+  const cual=h('select',{id:'jLista'},datos.listas.map(l=>h('option',{value:l.id,selected:l.id===(l0?.id||'trabajo')},`${l.emoji} ${l.nombre}`)));
+  const a=t('jIni',j0.ini),b=t('jFin',j0.fin),c=t('jDi',j0.desIni),d=t('jDf',j0.desFin),fallo=h('p',{class:'fallo',role:'alert',hidden:true}),ul=h('ul',{class:'libres'});
+  const tipo=h('select',{id:'jTipo'},h('option',{value:'festivo'},'Festivo'),h('option',{value:'vacaciones'},'Vacaciones')),nom=h('input',{id:'jNom',maxlength:40,placeholder:'Por ejemplo: fiesta del pueblo'}),de=h('input',{id:'jDe',type:'date'}),ha=h('input',{id:'jHa',type:'date'});
+  const mal=(x,e)=>{fallo.textContent=x;fallo.hidden=false;e.focus();return false};
+  const corta=x=>bonita(x,{day:'numeric',month:'short',year:'numeric'});
+  const pinta=()=>poner(ul,libres.sort((x,y)=>x.desde.localeCompare(y.desde)).map(x=>h('li',{},h('span',{},x.nombre,h('small',{},x.desde===x.hasta?corta(x.desde):`${corta(x.desde)} – ${corta(x.hasta)}`)),h('button',{type:'button',class:'cuad','aria-label':'Quitar '+x.nombre,onclick:()=>{libres=libres.filter(y=>y!==x);pinta()}},icono('cerrar')))));
+  const anadir=()=>{if(!de.value)return mal('Elige el día.',de);const hasta=ha.value||de.value;if(hasta<de.value)return mal('El último día va después del primero.',ha);
+    libres.push({id:nuevoId(),tipo:tipo.value,nombre:nom.value.trim()||(tipo.value==='festivo'?'Festivo':'Vacaciones'),desde:de.value,hasta});nom.value=de.value=ha.value='';fallo.hidden=true;pinta();return true};
+  pinta();
+  dialogo.replaceChildren(h('form',{novalidate:true,onsubmit:e=>{e.preventDefault();
+      if(de.value&&!anadir())return;
+      if(!a.value||!b.value||b.value<=a.value)return mal('La salida tiene que ser después de la entrada.',b);
+      if(!!c.value!==!!d.value||(c.value&&!(a.value<c.value&&c.value<d.value&&d.value<b.value)))return mal('El descanso tiene que quedar dentro del horario. Si no tienes, deja los dos huecos vacíos.',c);
+      datos.listas.forEach(l=>{if(l.id===cual.value)l.jornada={ini:a.value,fin:b.value,desIni:c.value,desFin:d.value,libres};else delete l.jornada});
+      guardar();dialogo.close();pintar()}},
+    h('h2',{id:'dTitulo'},'Horario de trabajo'),
+    h('div',{class:'dos'},campo('jIni','Entrada',a),campo('jFin','Salida',b),campo('jDi','Descanso desde',c),campo('jDf','Descanso hasta',d)),campo('jLista','Lista del trabajo',cual),
+    h('h3',{},'Vacaciones y festivos de tu zona'),h('p',{class:'ayuda'},'Los festivos nacionales ya están puestos.'),ul,
+    h('div',{class:'dos'},campo('jTipo','Tipo',tipo),campo('jNom','Nombre',nom),campo('jDe','Primer día',de),campo('jHa','Último día',ha)),
+    h('button',{type:'button',class:'enlace',style:'min-height:44px',onclick:anadir},'Añadir días libres'),fallo,
+    h('div',{class:'pie'},h('span',{style:'flex:1'}),h('button',{type:'button',style:'min-height:44px',onclick:()=>dialogo.close()},'Cancelar'),h('button',{class:'boton'},'Guardar'))));
+  dialogo.showModal();
 }
 function monitor(d){
   const m=sumar(d,1),ts=delDia(d).filter(t=>toca(t,d)),tm=delDia(m),n=ts.filter(t=>!hecha(t,d)).length;
